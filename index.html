@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Moon Landing Challenge</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+html, body {
+  width:100%; height:100%;
+  background:#020817;
+  overflow:hidden;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  touch-action:none;
+  user-select:none;
+}
+
+#wrap {
+  position:relative;
+  width:100%; height:100%;
+}
+
+canvas {
+  position:absolute;
+  top:0; left:0;
+  width:100%; height:100%;
+  display:block;
+}
+
+/* ── HUD ── */
+#hud {
+  position:absolute; top:0; left:0; right:0;
+  display:none; flex-wrap:wrap;
+  align-items:flex-start; justify-content:space-between;
+  padding:10px 12px; gap:5px; pointer-events:none; z-index:5;
+}
+#hud.on { display:flex; }
+
+.stat {
+  background:rgba(2,8,23,0.82);
+  border:1px solid rgba(0,229,255,0.18);
+  border-radius:5px; padding:5px 9px;
+}
+.slbl { font-size:7px; letter-spacing:2px; color:rgba(0,229,255,0.5); text-transform:uppercase; display:block; margin-bottom:1px; }
+.sval { font-size:14px; font-weight:700; color:#e8edf5; font-variant-numeric:tabular-nums; display:block; min-width:44px; }
+.sval.ok  { color:#00e676; }
+.sval.warn{ color:#ffd600; }
+.sval.bad { color:#ff1744; animation:blink .4s linear infinite; }
+@keyframes blink{ 0%,100%{opacity:1} 50%{opacity:.3} }
+
+#pbtn {
+  background:rgba(2,8,23,0.82); border:1px solid rgba(0,229,255,0.18);
+  border-radius:5px; padding:6px 10px; cursor:pointer; pointer-events:all;
+  color:#e8edf5; font-size:15px; line-height:1;
+}
+
+/* fuel + wind */
+#fuel-wrap {
+  position:absolute; bottom:152px; left:50%; transform:translateX(-50%);
+  display:none; text-align:center; pointer-events:none; z-index:5;
+}
+#fuel-wrap.on { display:block; }
+#fuel-lbl { font-size:8px; letter-spacing:3px; color:rgba(255,107,0,.6); text-transform:uppercase; margin-bottom:4px; }
+#fuel-track { width:120px; height:8px; background:rgba(255,255,255,.08); border-radius:4px; border:1px solid rgba(255,107,0,.22); overflow:hidden; }
+#fuel-fill  { height:100%; width:100%; background:linear-gradient(90deg,#ff6b00,#ffd600); border-radius:4px; transition:width .1s; }
+
+#wind-wrap {
+  position:absolute; top:66px; left:50%; transform:translateX(-50%);
+  display:none; text-align:center; pointer-events:none; z-index:5;
+}
+#wind-wrap.on { display:block; }
+#wind-lbl { font-size:7px; letter-spacing:2px; color:rgba(0,229,255,.4); text-transform:uppercase; margin-bottom:2px; }
+#wind-arrow { font-size:18px; color:#e8edf5; }
+
+/* tilt flash */
+#tilt-warn {
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  font-size:clamp(11px,3vw,15px); font-weight:700; letter-spacing:3px;
+  color:#ff1744; text-transform:uppercase; text-shadow:0 0 16px rgba(255,23,68,.8);
+  pointer-events:none; z-index:6; display:none;
+  animation:blink .3s linear infinite;
+}
+#tilt-warn.on { display:block; }
+
+/* controls */
+#ctrl {
+  position:absolute; bottom:24px; left:0; right:0;
+  display:none; justify-content:center; align-items:center; gap:12px;
+  z-index:5;
+}
+#ctrl.on { display:flex; }
+
+.cbtn {
+  border-radius:50%; border:2px solid; cursor:pointer;
+  display:flex; align-items:center; justify-content:center; flex-direction:column;
+  transition:all .08s; pointer-events:all;
+  width:72px; height:72px; font-size:20px;
+}
+.cbtn span { font-size:8px; letter-spacing:1px; text-transform:uppercase; margin-top:2px; }
+#btnL,#btnR {
+  background:rgba(0,229,255,.1); border-color:rgba(0,229,255,.35); color:#00e5ff;
+}
+#btnL span,#btnR span { color:rgba(0,229,255,.5); }
+#btnT {
+  width:86px; height:86px; font-size:24px;
+  background:rgba(255,107,0,.15); border-color:rgba(255,107,0,.5); color:#ff6b00;
+  box-shadow:0 0 20px rgba(255,107,0,.18);
+}
+#btnT span { color:rgba(255,107,0,.6); }
+.cbtn.fire { filter:brightness(1.7); transform:scale(.92); }
+
+/* ── SCREENS ── */
+.scr {
+  position:absolute; inset:0; z-index:10;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:24px 20px; pointer-events:none;
+}
+.scr.on { pointer-events:all; }
+.scr.off { display:none; }
+
+#scr-start { background:radial-gradient(ellipse at 50% 25%, rgba(0,60,120,.7) 0%, rgba(2,8,23,.97) 70%); }
+#scr-pause, #scr-end { background:rgba(2,8,23,.94); backdrop-filter:blur(10px); }
+
+.eyebrow { font-size:9px; letter-spacing:5px; color:#00e5ff; text-transform:uppercase; margin-bottom:10px; opacity:.8; }
+.t1 { font-size:clamp(26px,7vw,42px); font-weight:900; color:#e8edf5; text-transform:uppercase; line-height:1.05; letter-spacing:2px; text-align:center; text-shadow:0 0 36px rgba(0,229,255,.35); }
+.t1 b { color:#00e5ff; display:block; }
+.t2 { font-size:11px; color:rgba(200,205,214,.5); letter-spacing:4px; text-transform:uppercase; margin-top:4px; }
+
+.badge {
+  background:rgba(0,229,255,.07); border:1px solid rgba(0,229,255,.28);
+  border-radius:40px; padding:9px 18px; margin:14px 0 10px; text-align:center;
+}
+.badge p { font-size:11px; color:#00e5ff; line-height:1.7; }
+
+.dlbl { font-size:9px; letter-spacing:3px; color:rgba(200,205,214,.4); text-transform:uppercase; margin:10px 0 7px; }
+.drow { display:flex; gap:8px; margin-bottom:18px; }
+.dbtn {
+  font-size:10px; font-weight:700; letter-spacing:2px; padding:8px 13px; border-radius:4px;
+  cursor:pointer; border:1px solid rgba(0,229,255,.22); background:transparent;
+  color:rgba(200,205,214,.45); text-transform:uppercase; transition:all .15s;
+}
+.dbtn.sel { background:rgba(0,229,255,.14); color:#00e5ff; border-color:rgba(0,229,255,.6); }
+
+.btn {
+  font-size:13px; font-weight:700; letter-spacing:3px; text-transform:uppercase;
+  border:none; cursor:pointer; border-radius:4px; padding:14px 34px;
+  transition:all .15s; outline:none;
+}
+.btn-c { background:#00e5ff; color:#020817; box-shadow:0 0 26px rgba(0,229,255,.4),0 4px 0 rgba(0,100,120,.8); }
+.btn-c:active { transform:translateY(2px); box-shadow:0 0 14px rgba(0,229,255,.3),0 2px 0 rgba(0,100,120,.8); }
+
+.hint { margin-top:16px; font-size:10px; color:rgba(200,205,214,.32); letter-spacing:1.5px; text-align:center; text-transform:uppercase; line-height:2; }
+
+.oicon { font-size:44px; margin-bottom:12px; }
+.otitle { font-size:clamp(20px,5.5vw,30px); font-weight:900; color:#e8edf5; text-align:center; margin-bottom:8px; line-height:1.2; }
+.osub { font-size:11px; color:#00e5ff; letter-spacing:2px; text-align:center; margin-bottom:26px; text-transform:uppercase; }
+
+.score-lbl { font-size:9px; letter-spacing:3px; color:rgba(200,205,214,.42); text-transform:uppercase; }
+.score-num { font-size:56px; font-weight:900; margin:8px 0; line-height:1; }
+.score-num.ok  { color:#00e676; text-shadow:0 0 36px rgba(0,230,118,.4); }
+.score-num.bad { color:#ff1744; text-shadow:0 0 36px rgba(255,23,68,.4); }
+
+.brkdn {
+  margin:12px 0 22px; background:rgba(0,229,255,.04); border:1px solid rgba(0,229,255,.1);
+  border-radius:8px; padding:11px 18px; width:100%; max-width:270px; text-align:center;
+}
+.brkdn p { font-size:12px; color:rgba(200,205,214,.65); line-height:2; }
+.brkdn .hl { color:#00e5ff; font-weight:600; }
+.brkdn .wy { color:#ffd600; }
+
+/* floating lander animation */
+.float { animation:flt 3s ease-in-out infinite; display:inline-block; }
+@keyframes flt { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="stat"><span class="slbl">Alt</span><span class="sval" id="h-alt">0m</span></div>
+    <div class="stat"><span class="slbl">V-Spd</span><span class="sval" id="h-vs">0.0</span></div>
+    <button id="pbtn">⏸</button>
+    <div class="stat"><span class="slbl">H-Spd</span><span class="sval" id="h-hs">0.0</span></div>
+    <div class="stat"><span class="slbl">Tilt</span><span class="sval" id="h-ti">0°</span></div>
+  </div>
+  <div id="wind-wrap"><div id="wind-lbl">Wind</div><div id="wind-arrow">●</div></div>
+  <div id="fuel-wrap"><div id="fuel-lbl">FUEL</div><div id="fuel-track"><div id="fuel-fill"></div></div></div>
+  <div id="tilt-warn">⚠ ATTITUDE CRITICAL</div>
+  <div id="ctrl">
+    <button class="cbtn" id="btnL">◀<span>Left</span></button>
+    <button class="cbtn" id="btnT">🔥<span>Thrust</span></button>
+    <button class="cbtn" id="btnR">▶<span>Right</span></button>
+  </div>
+
+  <!-- START -->
+  <div class="scr on" id="scr-start">
+    <div class="eyebrow">Yuri's Night Ethiopia 2026</div>
+    <div class="t1">Moon<b>Landing</b></div>
+    <div class="t2">Challenge</div>
+
+    <div class="float" style="margin:16px 0;">
+      <svg width="84" height="104" viewBox="0 0 84 104" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="gf" x="0" y="0" width="6" height="6" patternUnits="userSpaceOnUse">
+            <rect width="6" height="6" fill="#b8860b"/>
+            <line x1="0" y1="3" x2="6" y2="3" stroke="#d4a017" stroke-width="0.6" opacity="0.5"/>
+            <line x1="3" y1="0" x2="3" y2="6" stroke="#d4a017" stroke-width="0.6" opacity="0.35"/>
+          </pattern>
+        </defs>
+        <!-- descent stage -->
+        <polygon points="17,58 67,58 73,78 11,78" fill="#c8960a"/>
+        <polygon points="17,58 67,58 73,78 11,78" fill="url(#gf)" opacity="0.6"/>
+        <line x1="17" y1="65" x2="67" y2="65" stroke="#7a5500" stroke-width="0.6"/>
+        <line x1="17" y1="72" x2="71" y2="72" stroke="#7a5500" stroke-width="0.6"/>
+        <line x1="30" y1="58" x2="27" y2="78" stroke="#7a5500" stroke-width="0.6"/>
+        <line x1="47" y1="58" x2="47" y2="78" stroke="#7a5500" stroke-width="0.6"/>
+        <line x1="60" y1="58" x2="62" y2="78" stroke="#7a5500" stroke-width="0.6"/>
+        <!-- engine bell -->
+        <polygon points="35,78 49,78 53,92 31,92" fill="#555"/>
+        <polygon points="37,78 47,78 50,88 34,88" fill="#222"/>
+        <ellipse cx="42" cy="92" rx="11" ry="3.5" fill="#444"/>
+        <!-- legs -->
+        <line x1="23" y1="72" x2="5" y2="91" stroke="#999" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="5" y1="91" x2="0" y2="91" stroke="#888" stroke-width="2.8" stroke-linecap="round"/>
+        <line x1="23" y1="65" x2="7" y2="84" stroke="#777" stroke-width="1.2" stroke-linecap="round"/>
+        <line x1="61" y1="72" x2="79" y2="91" stroke="#999" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="79" y1="91" x2="84" y2="91" stroke="#888" stroke-width="2.8" stroke-linecap="round"/>
+        <line x1="61" y1="65" x2="77" y2="84" stroke="#777" stroke-width="1.2" stroke-linecap="round"/>
+        <ellipse cx="2.5" cy="92" rx="4.5" ry="2.2" fill="#888"/>
+        <ellipse cx="81.5" cy="92" rx="4.5" ry="2.2" fill="#888"/>
+        <!-- ascent stage -->
+        <rect x="24" y="34" width="36" height="25" rx="4" fill="#dde0e8"/>
+        <rect x="26" y="36" width="32" height="21" rx="3" fill="#c4c8d4"/>
+        <rect x="24" y="45" width="36" height="3" fill="rgba(190,145,0,0.22)"/>
+        <!-- windows (angled triangular like real LEM) -->
+        <polygon points="31,43 38,43 34.5,38" fill="#0d1e38"/>
+        <polygon points="31,43 38,43 34.5,38" fill="#1565c0" opacity="0.85"/>
+        <polygon points="46,43 53,43 49.5,38" fill="#0d1e38"/>
+        <polygon points="46,43 53,43 49.5,38" fill="#1565c0" opacity="0.85"/>
+        <!-- RCS nozzles -->
+        <rect x="20" y="38" width="5" height="2.5" rx="1" fill="#777"/>
+        <rect x="59" y="38" width="5" height="2.5" rx="1" fill="#777"/>
+        <rect x="20" y="44" width="5" height="2.5" rx="1" fill="#777"/>
+        <rect x="59" y="44" width="5" height="2.5" rx="1" fill="#777"/>
+        <!-- docking port -->
+        <rect x="37" y="25" width="10" height="10" rx="2" fill="#aab0bc"/>
+        <circle cx="42" cy="23" r="5" fill="#9aa0ae"/>
+        <circle cx="42" cy="23" r="3" fill="#ccc"/>
+        <circle cx="42" cy="23" r="1.5" fill="#888"/>
+        <!-- antenna -->
+        <line x1="42" y1="18" x2="42" y2="9" stroke="#aaa" stroke-width="1.4"/>
+        <circle cx="42" cy="9" r="2" fill="#ccc"/>
+        <line x1="42" y1="13" x2="52" y2="7" stroke="#aaa" stroke-width="1"/>
+        <circle cx="52" cy="7" r="1.5" fill="#bbb"/>
+        <!-- idle glow -->
+        <ellipse cx="42" cy="95" rx="7" ry="2.5" fill="rgba(255,180,0,0.18)"/>
+      </svg>
+    </div>
+
+    <div class="badge">
+      <p>Celebrate Space Exploration<br><strong>Yuri's Night Ethiopia — Coming Soon 🚀</strong></p>
+    </div>
+
+    <div class="dlbl">Select Difficulty</div>
+    <div class="drow">
+      <button class="dbtn" data-d="easy">Easy</button>
+      <button class="dbtn sel" data-d="normal">Normal</button>
+      <button class="dbtn" data-d="hard">Hard</button>
+    </div>
+
+    <button class="btn btn-c" id="btn-start">Start Mission</button>
+    <div class="hint">Mobile: ◀ Thrust ▶ buttons<br>Desktop: Arrow keys / Space</div>
+  </div>
+
+  <!-- PAUSE -->
+  <div class="scr off" id="scr-pause">
+    <div class="oicon">⏸</div>
+    <div class="otitle">Mission<br>Paused</div>
+    <div class="osub">Yuri's Night Ethiopia — Coming Soon 🚀</div>
+    <button class="btn btn-c" id="btn-resume">Resume Mission</button>
+  </div>
+
+  <!-- END -->
+  <div class="scr off" id="scr-end">
+    <div class="oicon" id="end-icon">🚀</div>
+    <div class="otitle" id="end-title">Mission Success!</div>
+    <div class="osub" id="end-sub">Celebrate Yuri's Night Ethiopia</div>
+    <div class="score-lbl">Score</div>
+    <div class="score-num ok" id="end-score">100</div>
+    <div class="brkdn"><p id="end-detail"></p></div>
+    <button class="btn btn-c" id="btn-restart">Retry Mission</button>
+  </div>
+</div>
+
+<script>
+// ─── canvas setup ───────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H, GY, PX, PW; // ground Y, pad X, pad Width
+
+function resize() {
+  W = canvas.width  = canvas.offsetWidth  || window.innerWidth;
+  H = canvas.height = canvas.offsetHeight || window.innerHeight;
+  GY = H * 0.82;
+  PW = W * 0.16;
+  PX = W / 2 - PW / 2;
+}
+resize();
+window.addEventListener('resize', () => { resize(); if (gstate === 'play' || gstate === 'pause') initScene(); });
+
+// ─── difficulty ──────────────────────────────────────────
+const DIFF = {
+  easy:   { grav:0.036, thrust:0.120, hthrust:0.065, maxSafe:1.8, maxCrash:3.0, maxTilt:30, wind:0.010, fuelBurn:0.38, startVx:0.0 },
+  normal: { grav:0.055, thrust:0.132, hthrust:0.072, maxSafe:1.2, maxCrash:2.2, maxTilt:22, wind:0.020, fuelBurn:0.72, startVx:0.5 },
+  hard:   { grav:0.076, thrust:0.148, hthrust:0.082, maxSafe:0.8, maxCrash:1.55,maxTilt:15, wind:0.034, fuelBurn:1.12, startVx:1.0 },
+};
+let diff = 'normal', cfg = DIFF.normal;
+document.querySelectorAll('.dbtn').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.dbtn').forEach(x => x.classList.remove('sel'));
+  b.classList.add('sel');
+  diff = b.dataset.d;
+  cfg = DIFF[diff];
+}));
+
+// ─── game state ──────────────────────────────────────────
+let gstate = 'start'; // start | play | pause | end
+let thr = false, lft = false, rgt = false;
+
+let lander, stars, craters, particles;
+let windX, windTimer, windInt;
+
+function initScene() {
+  resize();
+  const sv = (Math.random() > .5 ? 1 : -1) * cfg.startVx * (0.8 + Math.random() * .4);
+  lander = {
+    x: W * (.2 + Math.random() * .6),
+    y: H * .055,
+    vx: sv, vy: 0.15,
+    ang: (Math.random() - .5) * .18,
+    angV: 0,
+    fuel: 100,
+    sz: Math.min(W * .063, 30), // scale unit
+    landed: false, crashed: false,
+    score: 0, missedPad: false, drift: false, lVel: 0, lTilt: 0,
+  };
+
+  stars = Array.from({length:130}, () => ({
+    x: Math.random()*W, y: Math.random()*GY*.94,
+    r: Math.random()*1.5+.25, ph: Math.random()*Math.PI*2, sp: .005+Math.random()*.022,
+  }));
+  craters = Array.from({length: Math.max(4, Math.floor(W/32))}, () => ({
+    x: Math.random()*W, y: GY + 7 + Math.random()*24,
+    rx: 7+Math.random()*24, ry: 4+Math.random()*9,
+  }));
+  particles = [];
+  windX = (Math.random()-.5) * cfg.wind * 2;
+  windTimer = 0; windInt = 160 + Math.floor(Math.random()*120);
+  updateWindUI();
+}
+
+// ─── lander draw (Apollo LEM) ────────────────────────────
+function drawLander(fire, goLeft, goRight) {
+  const {x, y, ang, sz, fuel, crashed, landed} = lander;
+  const S = sz;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  if (crashed) ctx.globalAlpha = .65;
+
+  // Descent stage – gold foil octagon
+  const dW=3.1*S, dH=1.95*S, dY=.45*S;
+  ctx.beginPath();
+  ctx.moveTo(-dW+.28*S, dY); ctx.lineTo(dW-.28*S, dY);
+  ctx.lineTo(dW, dY+.38*S); ctx.lineTo(dW, dY+dH-.38*S);
+  ctx.lineTo(dW-.28*S, dY+dH); ctx.lineTo(-dW+.28*S, dY+dH);
+  ctx.lineTo(-dW, dY+dH-.38*S); ctx.lineTo(-dW, dY+.38*S);
+  ctx.closePath();
+  ctx.fillStyle = '#c8960a'; ctx.fill();
+
+  // Foil grid
+  ctx.save(); ctx.clip();
+  ctx.strokeStyle = 'rgba(80,55,0,.4)'; ctx.lineWidth = .32*S;
+  for (let i=1;i<5;i++) { ctx.beginPath(); ctx.moveTo(-dW, dY+i*(dH/5)); ctx.lineTo(dW, dY+i*(dH/5)); ctx.stroke(); }
+  for (let i=1;i<7;i++) { ctx.beginPath(); ctx.moveTo(-dW+i*(dW*2/7), dY); ctx.lineTo(-dW+i*(dW*2/7), dY+dH); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,220,100,.09)'; ctx.fillRect(-dW, dY, dW, dH);
+  ctx.restore();
+
+  // Highlight edge
+  ctx.beginPath(); ctx.moveTo(-dW+.28*S, dY); ctx.lineTo(dW-.28*S, dY);
+  ctx.strokeStyle = 'rgba(255,205,80,.28)'; ctx.lineWidth = .38*S; ctx.stroke();
+
+  // Engine bell
+  const eY = dY + dH;
+  ctx.beginPath(); ctx.moveTo(-.88*S,eY); ctx.lineTo(.88*S,eY); ctx.lineTo(1.18*S,eY+1.35*S); ctx.lineTo(-1.18*S,eY+1.35*S); ctx.closePath();
+  ctx.fillStyle='#4a4a52'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-.58*S,eY); ctx.lineTo(.58*S,eY); ctx.lineTo(.78*S,eY+.95*S); ctx.lineTo(-.78*S,eY+.95*S); ctx.closePath();
+  ctx.fillStyle='#1e1e1e'; ctx.fill();
+  ctx.strokeStyle='#555'; ctx.lineWidth=.28*S;
+  for(let i=1;i<4;i++){ ctx.beginPath(); const wo=(.68-i*.055)*S; ctx.moveTo(-wo,eY+i*.3*S); ctx.lineTo(wo,eY+i*.3*S); ctx.stroke(); }
+
+  // Landing legs (both sides)
+  ctx.lineCap='round';
+  [-1,1].forEach(side => {
+    const ox = side*dW;
+    ctx.beginPath(); ctx.moveTo(ox*.85, dY+dH*.5); ctx.lineTo(ox+side*1.55*S, eY+1.85*S);
+    ctx.strokeStyle='#9a9a9a'; ctx.lineWidth=.22*S; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ox*.85, dY+dH*.15); ctx.lineTo(ox+side*1.05*S, eY+1.28*S);
+    ctx.strokeStyle='#767676'; ctx.lineWidth=.13*S; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(ox+side*1.55*S, eY+1.95*S, .58*S, .24*S, 0,0,Math.PI*2);
+    ctx.fillStyle='#888'; ctx.fill();
+  });
+
+  // Ascent stage body
+  const aW=2.62*S, aH=2.15*S, aY=-aH-.12*S;
+  ctx.beginPath();
+  ctx.moveTo(-aW+.28*S,aY); ctx.lineTo(aW-.28*S,aY);
+  ctx.quadraticCurveTo(aW,aY,aW,aY+.28*S);
+  ctx.lineTo(aW,aY+aH-.28*S); ctx.quadraticCurveTo(aW,aY+aH,aW-.28*S,aY+aH);
+  ctx.lineTo(-aW+.28*S,aY+aH); ctx.quadraticCurveTo(-aW,aY+aH,-aW,aY+aH-.28*S);
+  ctx.lineTo(-aW,aY+.28*S); ctx.quadraticCurveTo(-aW,aY,-aW+.28*S,aY);
+  ctx.closePath(); ctx.fillStyle='#dde0e8'; ctx.fill();
+
+  // Inner face
+  ctx.beginPath();
+  ctx.moveTo(-aW+.48*S,aY+.19*S); ctx.lineTo(aW-.48*S,aY+.19*S);
+  ctx.quadraticCurveTo(aW-.18*S,aY+.19*S,aW-.18*S,aY+.48*S);
+  ctx.lineTo(aW-.18*S,aY+aH-.48*S); ctx.quadraticCurveTo(aW-.18*S,aY+aH-.18*S,aW-.48*S,aY+aH-.18*S);
+  ctx.lineTo(-aW+.48*S,aY+aH-.18*S); ctx.quadraticCurveTo(-aW+.18*S,aY+aH-.18*S,-aW+.18*S,aY+aH-.48*S);
+  ctx.lineTo(-aW+.18*S,aY+.48*S); ctx.quadraticCurveTo(-aW+.18*S,aY+.19*S,-aW+.48*S,aY+.19*S);
+  ctx.closePath(); ctx.fillStyle='#c2c6d2'; ctx.fill();
+
+  // Thermal blanket
+  ctx.fillStyle='rgba(200,150,10,.26)';
+  ctx.fillRect(-aW+.18*S, aY+aH*.62, (aW-.18*S)*2, aH*.13);
+
+  // Triangular windows (like real LEM)
+  [-.82*S, .82*S].forEach(wx => {
+    const wy = aY + .52*S;
+    ctx.beginPath(); ctx.moveTo(wx-.4*S,wy+.62*S); ctx.lineTo(wx+.4*S,wy+.62*S); ctx.lineTo(wx+.26*S,wy); ctx.lineTo(wx-.26*S,wy); ctx.closePath();
+    ctx.fillStyle='#0b1a32'; ctx.fill();
+    ctx.fillStyle='rgba(21,101,192,.88)'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(wx-.21*S,wy+.08*S); ctx.lineTo(wx-.02*S,wy+.08*S); ctx.lineTo(wx-.08*S,wy+.38*S); ctx.lineTo(wx-.28*S,wy+.38*S); ctx.closePath();
+    ctx.fillStyle='rgba(255,255,255,.16)'; ctx.fill();
+  });
+
+  // RCS nozzle blocks
+  [[-aW-.04*S,aY+.48*S],[-aW-.04*S,aY+1.26*S],[aW-.24*S,aY+.48*S],[aW-.24*S,aY+1.26*S]].forEach(([rx,ry]) => {
+    ctx.fillStyle='#6a6a72'; ctx.fillRect(rx, ry, .26*S, .21*S);
+  });
+
+  // Docking port & top cylinder
+  ctx.fillStyle='#aab0bc'; ctx.fillRect(-.48*S,aY-.88*S,.96*S,.88*S);
+  ctx.beginPath(); ctx.arc(0,aY-.98*S,.52*S,0,Math.PI*2); ctx.fillStyle='#9aa0ae'; ctx.fill();
+  ctx.beginPath(); ctx.arc(0,aY-.98*S,.33*S,0,Math.PI*2); ctx.fillStyle='#ccc'; ctx.fill();
+  ctx.beginPath(); ctx.arc(0,aY-.98*S,.17*S,0,Math.PI*2); ctx.fillStyle='#888'; ctx.fill();
+
+  // Antenna
+  ctx.beginPath(); ctx.moveTo(0,aY-1.45*S); ctx.lineTo(0,aY-2.6*S);
+  ctx.strokeStyle='#b0b0b8'; ctx.lineWidth=.12*S; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0,aY-2.6*S,.19*S,0,Math.PI*2); ctx.fillStyle='#ccc'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0,aY-2.0*S); ctx.lineTo(1.06*S,aY-2.65*S);
+  ctx.strokeStyle='#aaa'; ctx.lineWidth=.09*S; ctx.stroke();
+  ctx.beginPath(); ctx.arc(1.06*S,aY-2.65*S,.14*S,0,Math.PI*2); ctx.fillStyle='#bbb'; ctx.fill();
+
+  // Main engine flame
+  if (fire && !crashed && !landed && fuel>0) {
+    const fl=(1.25+Math.random()*1.4)*S, fw=.85*S, fy2=eY+1.35*S;
+    const fg=ctx.createRadialGradient(0,fy2+fl*.38,0,0,fy2+fl*.48,fl);
+    fg.addColorStop(0,'rgba(255,250,140,1)'); fg.addColorStop(.25,'rgba(255,160,20,.95)');
+    fg.addColorStop(.62,'rgba(255,60,10,.7)'); fg.addColorStop(1,'rgba(255,0,0,0)');
+    ctx.beginPath(); ctx.moveTo(-fw,fy2);
+    ctx.bezierCurveTo(-fw*.5,fy2+fl*.55,fw*.5,fy2+fl*.55,fw,fy2);
+    ctx.bezierCurveTo(fw*.38,fy2+fl*1.12,-fw*.38,fy2+fl*1.12,-fw,fy2);
+    ctx.fillStyle=fg; ctx.fill();
+    const fc=ctx.createRadialGradient(0,fy2+.28*S,0,0,fy2+.48*S,.36*S);
+    fc.addColorStop(0,'rgba(255,255,248,1)'); fc.addColorStop(1,'rgba(255,230,130,0)');
+    ctx.beginPath(); ctx.ellipse(0,fy2+.26*S,.32*S,.5*S,0,0,Math.PI*2);
+    ctx.fillStyle=fc; ctx.fill();
+    ctx.globalAlpha=.1;
+    ctx.beginPath(); ctx.ellipse(0,fy2+fl*.62,.9*S,fl*.36,0,0,Math.PI*2);
+    ctx.fillStyle='#ff8000'; ctx.fill();
+    ctx.globalAlpha=crashed?.65:1;
+  }
+
+  // RCS side flames
+  if (goLeft && !crashed && fuel>0) {
+    const rx=aW+.04*S, ry=aY+.88*S;
+    ctx.beginPath(); ctx.moveTo(rx,ry); ctx.lineTo(rx+1.15*S,ry-.38*S); ctx.lineTo(rx+1.15*S,ry+.38*S); ctx.closePath();
+    const rf=ctx.createLinearGradient(rx,ry,rx+1.15*S,ry);
+    rf.addColorStop(0,'rgba(0,220,255,.9)'); rf.addColorStop(1,'rgba(0,220,255,0)');
+    ctx.fillStyle=rf; ctx.fill();
+  }
+  if (goRight && !crashed && fuel>0) {
+    const rx=-aW-.04*S, ry=aY+.88*S;
+    ctx.beginPath(); ctx.moveTo(rx,ry); ctx.lineTo(rx-1.15*S,ry-.38*S); ctx.lineTo(rx-1.15*S,ry+.38*S); ctx.closePath();
+    const rf=ctx.createLinearGradient(rx,ry,rx-1.15*S,ry);
+    rf.addColorStop(0,'rgba(0,220,255,.9)'); rf.addColorStop(1,'rgba(0,220,255,0)');
+    ctx.fillStyle=rf; ctx.fill();
+  }
+
+  ctx.globalAlpha=1;
+  ctx.restore();
+}
+
+// ─── scene draw ──────────────────────────────────────────
+function drawBg() {
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#020817'); g.addColorStop(.65,'#050d1f'); g.addColorStop(1,'#0a1628');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+}
+
+function drawStars(t) {
+  stars.forEach(s => {
+    const a=.55+.45*Math.sin(t*s.sp*60+s.ph);
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+    ctx.fillStyle=`rgba(232,237,245,${a})`; ctx.fill();
+  });
+}
+
+function drawEarth() {
+  const ex=W*.83, ey=H*.11, er=W*.09;
+  const gl=ctx.createRadialGradient(ex,ey,er*.7,ex,ey,er*1.5);
+  gl.addColorStop(0,'rgba(21,101,192,.12)'); gl.addColorStop(1,'rgba(21,101,192,0)');
+  ctx.beginPath(); ctx.arc(ex,ey,er*1.5,0,Math.PI*2); ctx.fillStyle=gl; ctx.fill();
+  const g=ctx.createRadialGradient(ex-er*.3,ey-er*.3,0,ex,ey,er);
+  g.addColorStop(0,'#2196f3'); g.addColorStop(.6,'#1565c0'); g.addColorStop(1,'#0d47a1');
+  ctx.beginPath(); ctx.arc(ex,ey,er,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(ex,ey,er,0,Math.PI*2); ctx.clip();
+  ctx.fillStyle='#2e7d32';
+  [[.2,-.3,.23,.18],[-.27,.1,.2,.27],[.1,.27,.3,.16]].forEach(([dx,dy,rw,rh]) => {
+    ctx.beginPath(); ctx.ellipse(ex+dx*er,ey+dy*er,rw*er,rh*er,.3,0,Math.PI*2); ctx.fill();
+  });
+  const atm=ctx.createRadialGradient(ex,ey,er*.82,ex,ey,er);
+  atm.addColorStop(0,'rgba(100,200,255,0)'); atm.addColorStop(1,'rgba(100,200,255,.3)');
+  ctx.fillStyle=atm; ctx.beginPath(); ctx.arc(ex,ey,er,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawMoon() {
+  const g=ctx.createLinearGradient(0,GY,0,H);
+  g.addColorStop(0,'#d0d5de'); g.addColorStop(.3,'#b0b5be'); g.addColorStop(1,'#6a6f78');
+  ctx.fillStyle=g; ctx.fillRect(0,GY,W,H-GY);
+  ctx.beginPath(); ctx.moveTo(0,GY); ctx.lineTo(W,GY);
+  ctx.strokeStyle='rgba(255,255,255,.22)'; ctx.lineWidth=1.5; ctx.stroke();
+  craters.forEach(c => {
+    const cg=ctx.createRadialGradient(c.x-c.rx*.2,c.y-c.ry*.2,0,c.x,c.y,c.rx);
+    cg.addColorStop(0,'rgba(60,65,78,.55)'); cg.addColorStop(.7,'rgba(100,105,115,.24)'); cg.addColorStop(1,'rgba(200,205,214,.04)');
+    ctx.beginPath(); ctx.ellipse(c.x,c.y,c.rx,c.ry,0,0,Math.PI*2);
+    ctx.fillStyle=cg; ctx.fill();
+    ctx.strokeStyle='rgba(215,220,230,.26)'; ctx.lineWidth=.8; ctx.stroke();
+  });
+  // Pad
+  ctx.fillStyle='rgba(0,229,255,.1)'; ctx.fillRect(PX,GY-5,PW,9);
+  ctx.strokeStyle='rgba(0,229,255,.72)'; ctx.lineWidth=1.5; ctx.strokeRect(PX,GY-5,PW,9);
+  [PX, PX+PW].forEach(px => {
+    ctx.beginPath(); ctx.moveTo(px,GY-13); ctx.lineTo(px,GY+4);
+    ctx.strokeStyle='rgba(0,229,255,.88)'; ctx.lineWidth=2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(px,GY-13,2.5,0,Math.PI*2);
+    ctx.fillStyle='rgba(0,229,255,.82)'; ctx.fill();
+  });
+  ctx.fillStyle='rgba(0,229,255,.62)';
+  ctx.font=`bold ${Math.max(8,W*.019)}px Arial,sans-serif`;
+  ctx.textAlign='center';
+  ctx.fillText('▼ LANDING ZONE ▼', W/2, GY-17);
+}
+
+// ─── particles ───────────────────────────────────────────
+function spawnP(x,y,type) {
+  const n=type==='crash'?46:20;
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, sp=.5+Math.random()*(type==='crash'?5.5:2.8);
+    particles.push({
+      x,y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-(type==='crash'?3.5:1.2),
+      life:1, dec:.016+Math.random()*.038,
+      r:2+Math.random()*(type==='crash'?7.5:3.8),
+      col: type==='crash'?`hsl(${Math.random()*40+5},100%,58%)`:`hsl(${Math.random()*35+25},100%,68%)`,
+    });
+  }
+}
+function tickParticles() {
+  particles=particles.filter(p=>p.life>0);
+  particles.forEach(p=>{
+    p.x+=p.vx; p.y+=p.vy; p.vy+=.08; p.life-=p.dec;
+    ctx.globalAlpha=p.life; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx.fillStyle=p.col; ctx.fill();
+  });
+  ctx.globalAlpha=1;
+}
+
+// ─── physics ─────────────────────────────────────────────
+function tick() {
+  if(gstate!=='play') return;
+
+  windTimer++;
+  if(windTimer>windInt){
+    windX=(Math.random()-.5)*cfg.wind*4;
+    windInt=130+Math.floor(Math.random()*140);
+    windTimer=0;
+    updateWindUI();
+  }
+
+  const hasFuel=lander.fuel>0;
+  lander.vy+=cfg.grav;
+
+  if(thr&&hasFuel){
+    lander.vx+=-Math.sin(lander.ang)*cfg.thrust;
+    lander.vy+=-Math.cos(lander.ang)*cfg.thrust;
+    lander.fuel-=cfg.fuelBurn;
+  }
+  if(lft&&hasFuel){ lander.vx-=cfg.hthrust; lander.angV-=.0019; lander.fuel-=cfg.fuelBurn*.34; }
+  if(rgt&&hasFuel){ lander.vx+=cfg.hthrust; lander.angV+=.0019; lander.fuel-=cfg.fuelBurn*.34; }
+  lander.fuel=Math.max(0,Math.min(100,lander.fuel));
+
+  lander.vx+=windX;
+  lander.angV+=windX*.044;
+  lander.angV*=.976;
+  lander.ang+=lander.angV;
+  lander.ang=Math.max(-Math.PI/2,Math.min(Math.PI/2,lander.ang));
+
+  lander.vx=Math.max(-6.5,Math.min(6.5,lander.vx));
+  lander.vy=Math.min(lander.vy,9);
+  lander.vx*=.999;
+
+  lander.x+=lander.vx;
+  lander.y+=lander.vy;
+
+  const margin=lander.sz*2.1;
+  if(lander.x<margin){lander.x=margin;lander.vx=Math.abs(lander.vx)*.34;}
+  if(lander.x>W-margin){lander.x=W-margin;lander.vx=-Math.abs(lander.vx)*.34;}
+
+  // Ground detection
+  const bottom=lander.y + Math.cos(lander.ang)*lander.sz*.5 + lander.sz*2.3;
+  if(bottom>=GY){
+    const vel=Math.abs(lander.vy), hvel=Math.abs(lander.vx), tiltDeg=Math.abs(lander.ang*180/Math.PI);
+    const onPad=lander.x>PX&&lander.x<PX+PW;
+    lander.vy=0; lander.vx=0; lander.angV=0;
+    lander.lVel=vel; lander.lTilt=tiltDeg; lander.missedPad=!onPad; lander.drift=hvel>2.2;
+    spawnP(lander.x, GY, vel>cfg.maxCrash?'crash':'land');
+
+    if(vel>cfg.maxCrash||tiltDeg>cfg.maxTilt){
+      lander.score=0; lander.crashed=true;
+    } else {
+      let base=vel<=cfg.maxSafe?100:vel<=(cfg.maxSafe+cfg.maxCrash)/2?70:40;
+      if(!onPad) base=Math.round(base*.5);
+      if(hvel>2.2) base=Math.round(base*.8);
+      lander.score=base; lander.landed=true;
+    }
+    gstate='end';
+    setTimeout(showEnd, 950);
+  }
+
+  // HUD
+  const alt=Math.max(0,Math.round((GY-lander.y)*.5));
+  document.getElementById('h-alt').textContent=alt+'m';
+
+  const vsEl=document.getElementById('h-vs');
+  vsEl.textContent=lander.vy.toFixed(1);
+  vsEl.className='sval '+(Math.abs(lander.vy)>cfg.maxCrash?'bad':Math.abs(lander.vy)>cfg.maxSafe?'warn':'ok');
+
+  const hsEl=document.getElementById('h-hs');
+  hsEl.textContent=Math.abs(lander.vx).toFixed(1);
+  hsEl.className='sval '+(Math.abs(lander.vx)>2.2?'bad':Math.abs(lander.vx)>0.9?'warn':'ok');
+
+  const td=Math.round(lander.ang*180/Math.PI);
+  const tiEl=document.getElementById('h-ti');
+  tiEl.textContent=td+'°';
+  tiEl.className='sval '+(Math.abs(td)>cfg.maxTilt*.75?'bad':Math.abs(td)>cfg.maxTilt*.4?'warn':'ok');
+
+  const ff=document.getElementById('fuel-fill');
+  ff.style.width=lander.fuel+'%';
+  ff.style.background=lander.fuel<20?'linear-gradient(90deg,#ff1744,#ff6b00)':'linear-gradient(90deg,#ff6b00,#ffd600)';
+
+  const tw=document.getElementById('tilt-warn');
+  if(Math.abs(td)>cfg.maxTilt*.75) tw.classList.add('on'); else tw.classList.remove('on');
+}
+
+function updateWindUI() {
+  const a=document.getElementById('wind-arrow');
+  a.textContent=Math.abs(windX)<.003?'●':windX>0?'→→':'←←';
+}
+
+// ─── render loop ─────────────────────────────────────────
+function render(t) {
+  requestAnimationFrame(render);
+  if(gstate==='pause') return;
+
+  ctx.clearRect(0,0,W,H);
+  drawBg();
+  drawStars(t*.001);
+  drawEarth();
+
+  if(gstate==='start'){
+    ctx.fillStyle='#b0b5be'; ctx.fillRect(0,H*.86,W,H*.14);
+    return;
+  }
+
+  drawMoon();
+  tickParticles();
+  drawLander(thr,lft,rgt);
+  tick();
+}
+requestAnimationFrame(render);
+
+// ─── screen helpers ──────────────────────────────────────
+function showScr(id) {
+  ['scr-start','scr-pause','scr-end'].forEach(s => {
+    const el=document.getElementById(s);
+    el.classList.remove('on'); el.classList.add('off');
+  });
+  if(id){ const el=document.getElementById(id); el.classList.remove('off'); el.classList.add('on'); }
+}
+function setUI(on) {
+  ['hud','ctrl','fuel-wrap','wind-wrap'].forEach(id =>
+    document.getElementById(id).classList[on?'add':'remove']('on')
+  );
+  if(!on) document.getElementById('tilt-warn').classList.remove('on');
+}
+
+function startGame() {
+  cfg=DIFF[diff]; initScene(); showScr(null); setUI(true); gstate='play';
+}
+function pauseGame() {
+  if(gstate!=='play') return; gstate='pause'; showScr('scr-pause');
+}
+function resumeGame() { gstate='play'; showScr(null); }
+function restartGame() { cfg=DIFF[diff]; initScene(); showScr(null); setUI(true); gstate='play'; }
+
+function showEnd() {
+  setUI(false); showScr('scr-end');
+  const {score,crashed,missedPad,drift,lVel,lTilt}=lander;
+  const ei=document.getElementById('end-icon');
+  const et=document.getElementById('end-title');
+  const es=document.getElementById('end-sub');
+  const esc=document.getElementById('end-score');
+  const ed=document.getElementById('end-detail');
+
+  if(crashed){
+    ei.textContent='💥'; et.textContent='Mission Failed';
+    es.textContent='Too fast or too tilted!';
+    esc.textContent='0'; esc.className='score-num bad';
+    const r=lTilt>cfg.maxTilt?'Critical tilt on touchdown':'Impact velocity too high';
+    ed.innerHTML=`<span>${r}</span><br>Max speed: ${cfg.maxCrash.toFixed(1)} | Max tilt: ${cfg.maxTilt}°`;
+  } else {
+    const rtg=score>=100?'Perfect Landing 🏆':score>=70?'Safe Landing ✓':score>=35?'Hard Landing ⚠':'Off-Pad Landing';
+    ei.textContent=score>=100?'🏆':score>=70?'🚀':'⚠️';
+    et.textContent='Mission Success!';
+    es.textContent="Celebrate Yuri's Night Ethiopia 🚀";
+    esc.textContent=score; esc.className='score-num ok';
+    let d=`<span class="hl">${rtg}</span><br>V-spd: ${lVel.toFixed(2)} | Tilt: ${Math.round(lTilt)}°`;
+    if(missedPad) d+='<br><span class="wy">⚠ Missed landing pad (−50%)</span>';
+    if(drift) d+='<br><span class="wy">⚠ Excessive lateral drift (−20%)</span>';
+    ed.innerHTML=d;
+  }
+}
+
+// ─── button events ───────────────────────────────────────
+document.getElementById('btn-start').addEventListener('click', startGame);
+document.getElementById('btn-resume').addEventListener('click', resumeGame);
+document.getElementById('btn-restart').addEventListener('click', restartGame);
+document.getElementById('pbtn').addEventListener('click', pauseGame);
+
+function mkBtn(id, down, up) {
+  const b=document.getElementById(id);
+  const d=(e)=>{ e.preventDefault(); e.stopPropagation(); if(gstate==='play'){ down(); b.classList.add('fire'); }};
+  const u=(e)=>{ e.preventDefault(); e.stopPropagation(); up(); b.classList.remove('fire'); };
+  b.addEventListener('touchstart',d,{passive:false});
+  b.addEventListener('touchend',u,{passive:false});
+  b.addEventListener('touchcancel',u,{passive:false});
+  b.addEventListener('mousedown',d);
+  b.addEventListener('mouseup',u);
+  b.addEventListener('mouseleave',u);
+}
+mkBtn('btnT', ()=>{thr=true;}, ()=>{thr=false;});
+mkBtn('btnL', ()=>{lft=true;}, ()=>{lft=false;});
+mkBtn('btnR', ()=>{rgt=true;}, ()=>{rgt=false;});
+
+// Canvas tap to thrust
+canvas.addEventListener('touchstart', e=>{ e.preventDefault(); if(gstate==='play'){ thr=true; document.getElementById('btnT').classList.add('fire'); }},{passive:false});
+canvas.addEventListener('touchend',   e=>{ e.preventDefault(); thr=false; document.getElementById('btnT').classList.remove('fire'); },{passive:false});
+canvas.addEventListener('mousedown',  ()=>{ if(gstate==='play'){ thr=true; document.getElementById('btnT').classList.add('fire'); }});
+canvas.addEventListener('mouseup',    ()=>{ thr=false; document.getElementById('btnT').classList.remove('fire'); });
+
+// Keyboard
+const K={};
+document.addEventListener('keydown', e=>{
+  if(K[e.code]) return; K[e.code]=true;
+  if(e.code==='Space'||e.code==='ArrowUp'){ e.preventDefault(); if(gstate==='play') thr=true; }
+  if(e.code==='ArrowLeft'){ e.preventDefault(); if(gstate==='play') lft=true; }
+  if(e.code==='ArrowRight'){ e.preventDefault(); if(gstate==='play') rgt=true; }
+  if(e.code==='Escape'||e.code==='KeyP'){ if(gstate==='play') pauseGame(); else if(gstate==='pause') resumeGame(); }
+});
+document.addEventListener('keyup', e=>{
+  K[e.code]=false;
+  if(e.code==='Space'||e.code==='ArrowUp') thr=false;
+  if(e.code==='ArrowLeft') lft=false;
+  if(e.code==='ArrowRight') rgt=false;
+});
+</script>
+</body>
+</html>
